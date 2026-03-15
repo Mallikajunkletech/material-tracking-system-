@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Add Materials | Smart Construction Tracking</title>
+    <!-- FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- QR Code -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div id="toast-container" class="toast-container"></div>
+    
+    <div class="view active">
+        <!-- Sidebar Navigation -->
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-header">
+                <i class="fa-solid fa-helmet-safety logo-icon"></i>
+                <h3 class="logo-text">ConstrTrack</h3>
+            </div>
+            <ul class="nav-links">
+                <li><a href="index.html" class="nav-btn"><i class="fa-solid fa-chart-line"></i> <span>Dashboard</span></a></li>
+                <li><a href="materials.html" class="nav-btn active"><i class="fa-solid fa-boxes-stacked"></i> <span>Materials (QR)</span></a></li>
+                <li><a href="schedule.html" class="nav-btn"><i class="fa-solid fa-table"></i> <span>Material Schedule</span></a></li>
+                <li><a href="reports.html" class="nav-btn"><i class="fa-solid fa-file-excel"></i> <span>Export Reports</span></a></li>
+            </ul>
+        </aside>
+
+        <!-- Main Content Area -->
+        <main class="main-content">
+            <header class="topbar">
+                <div class="topbar-left">
+                    <button id="mobile-menu-btn" class="mobile-menu-btn"><i class="fa-solid fa-bars"></i></button>
+                    <h2>Material Inventory & QR Linking</h2>
+                </div>
+            </header>
+
+            <div class="content-container">
+                <div class="section-header">
+                    <h3>Materials Library</h3>
+                    <button id="btn-add-material" class="btn btn-primary btn-action"><i class="fa-solid fa-plus"></i> Register New Material</button>
+                </div>
+                
+                <div id="material-form-container" class="card hidden mb-4" style="border-top: 4px solid var(--primary-color);">
+                    <h3 id="form-title">Register Material to Site</h3>
+                    <form id="material-form" class="mt-4">
+                        <div class="form-grid">
+                            <div class="form-group">
+                                <label>Material ID (e.g., M006)</label>
+                                <input type="text" id="mat-id" required>
+                            </div>
+                            <div class="form-group">
+                                <label>Material Name</label>
+                                <input type="text" id="mat-name" required placeholder="Cement, Sand, Steel">
+                            </div>
+                            <div class="form-group">
+                                <label>Material Brand</label>
+                                <input type="text" id="mat-brand" required>
+                            </div>
+                            <div class="form-group">
+                                <label>Unit of Measurement</label>
+                                <select id="mat-unit" required>
+                                    <option value="bags">Bags</option>
+                                    <option value="cft">CFT (Cubic Feet)</option>
+                                    <option value="kg">KG</option>
+                                    <option value="numbers">Numbers / Pieces</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label>Initial Received Quantity</label>
+                                <input type="number" id="mat-qty" required min="0">
+                            </div>
+                        </div>
+                        <div class="form-actions mt-4">
+                            <button type="submit" class="btn btn-success">Save Material</button>
+                            <button type="button" id="btn-cancel-mat" class="btn btn-secondary">Cancel</button>
+                        </div>
+                    </form>
+                </div>
+
+                <div class="card table-responsive">
+                    <p class="text-muted mb-4 text-sm"><i class="fa-solid fa-info-circle"></i> Once registered, use the mobile QR scan approach to update quantities.</p>
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Name</th>
+                                <th>ID</th>
+                                <th>Brand</th>
+                                <th>Unit</th>
+                                <th>Total Rcvd.</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="materials-table-body">
+                            <!-- JS Populated -->
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- QR Generator Modal -->
+                <div id="qr-modal-overlay" class="hidden" style="position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.8); z-index:1000; display:flex; align-items:center; justify-content:center;">
+                    <div class="card qr-generator-card" style="width: 400px; text-align: center; position:relative;">
+                        <button id="close-qr-modal" style="position:absolute; top:10px; right:15px; border:none; background:none; font-size:1.5rem; cursor:pointer;"><i class="fa-solid fa-xmark"></i></button>
+                        <h3><i class="fa-solid fa-qrcode"></i> Site Mobile QR Code</h3>
+                        <p class="text-muted mb-4" id="qr-mat-info">Material Info</p>
+                        
+                        <div class="qr-display-area" id="qr-display" style="background:#fff; padding: 2rem; border-radius:8px; display:inline-block;">
+                            <!-- QR code rendered here -->
+                        </div>
+
+                        <p class="text-muted mt-4 text-sm">Print and attach this on-site. Field engineers can scan it to launch the mobile Tracker Dashboard.</p>
+                        <a id="qr-direct-link" href="#" target="_blank" class="btn btn-primary mt-4 w-100"><i class="fa-solid fa-arrow-up-right-from-square"></i> Open Mobile Tracker</a>
+                    </div>
+                </div>
+
+            </div>
+        </main>
+    </div>
+
+    <!-- State JS -->
+    <script src="js/state.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            setupNavbar();
+            renderTable();
+
+            // Enforce locking on "Add Material" button if needed, but per requirements 
+            // the main locking is preventing data edits. We'll disable ADD button if locked.
+            if(isDataLocked()) {
+                document.getElementById('btn-add-material').classList.add('hidden');
+            }
+
+            document.getElementById('btn-add-material').addEventListener('click', () => {
+                document.getElementById('material-form-container').classList.remove('hidden');
+                document.getElementById('material-form').reset();
+            });
+
+            document.getElementById('btn-cancel-mat').addEventListener('click', () => {
+                document.getElementById('material-form-container').classList.add('hidden');
+            });
+
+            document.getElementById('material-form').addEventListener('submit', (e) => {
+                e.preventDefault();
+                
+                if (isDataLocked()) {
+                    showToast('Data is Locked. Admin must unlock.', 'warning');
+                    return;
+                }
+
+                const id = document.getElementById('mat-id').value.trim();
+                const name = document.getElementById('mat-name').value.trim();
+                const brand = document.getElementById('mat-brand').value.trim();
+                const unit = document.getElementById('mat-unit').value;
+                const qtyVal = parseInt(document.getElementById('mat-qty').value, 10);
+                
+                const materials = getMaterials();
+                if (materials.some(m => m.id === id)) {
+                    showToast(`Error: ID ${id} is already in use`, 'error'); 
+                    return;
+                }
+                
+                // Add to Material Library
+                const newMat = {
+                    id, name, brand, unit, qty: qtyVal, remaining: qtyVal, date: new Date().toISOString().split('T')[0]
+                };
+                materials.push(newMat);
+                saveMaterials(materials);
+
+                // Add to Schedule Ledger as Initial Received
+                const newLog = {
+                    id: Date.now(),
+                    date: new Date().toISOString().split('T')[0],
+                    matId: id,
+                    name: name,
+                    brand: brand,
+                    unit: unit,
+                    type: 'received',
+                    qty: qtyVal
+                };
+                saveScheduleLog(newLog);
+
+                renderTable();
+                document.getElementById('material-form-container').classList.add('hidden');
+                showToast(`Registered ${name}. Schedule Initialized.`);
+                
+                // Pop open QR code automatically
+                generateQR(id, name);
+            });
+
+            document.getElementById('close-qr-modal').addEventListener('click', () => {
+                document.getElementById('qr-modal-overlay').classList.add('hidden');
+            });
+        });
+
+        function renderTable() {
+            const tbody = document.getElementById('materials-table-body');
+            tbody.innerHTML = '';
+            const materials = getMaterials();
+
+            materials.forEach((mat) => {
+                tbody.innerHTML += `
+                    <tr>
+                        <td><strong>${mat.name}</strong></td>
+                        <td><span class="badge">${mat.id}</span></td>
+                        <td>${mat.brand}</td>
+                        <td style="text-transform: capitalize;">${mat.unit}</td>
+                        <td>${mat.qty}</td>
+                        <td class="action-btns">
+                            <button class="btn btn-sm btn-primary" onclick="generateQR('${mat.id}', '${mat.name}')" title="Print QR"><i class="fa-solid fa-qrcode"></i> Print Mobile QR</button>
+                        </td>
+                    </tr>
+                `;
+            });
+        }
+
+        window.generateQR = function(id, name) {
+            const overlay = document.getElementById('qr-modal-overlay');
+            const display = document.getElementById('qr-display');
+            const info = document.getElementById('qr-mat-info');
+            const directLink = document.getElementById('qr-direct-link');
+            
+            overlay.classList.remove('hidden');
+            display.innerHTML = ''; // clear
+            info.textContent = `${id} - ${name}`;
+
+            const baseUrl = window.location.href.substring(0, window.location.href.lastIndexOf('/'));
+            const fullUrl = `${baseUrl}/material.html?id=${id}`;
+            directLink.href = fullUrl;
+
+            new QRCode(display, {
+                text: fullUrl,
+                width: 250,
+                height: 250,
+                colorDark : "#111827",
+                colorLight : "#ffffff",
+                correctLevel : QRCode.CorrectLevel.H
+            });
+        };
+    </script>
+</body>
+</html>

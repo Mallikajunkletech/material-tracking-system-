@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Construction Material Tracking - Reports</title>
+    <link rel="stylesheet" href="assets/css/style.css">
+    <!-- SheetJS for Excel Export -->
+    <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
+    <style>
+        .report-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 2rem;
+        }
+
+        .summary-box {
+            background-color: #fff;
+            padding: 1.5rem;
+            border-radius: 8px;
+            text-align: center;
+            border: 1px solid var(--border-color);
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>🏗️ Material Tracker</h1>
+        <nav>
+            <a href="dashboard.html">Dashboard</a>
+            <a href="add-material.html">Add Material</a>
+            <a href="reports.html">Reports</a>
+            <a href="#" id="logout-btn">Logout</a>
+        </nav>
+    </header>
+
+    <div class="container">
+        
+        <div class="report-header">
+            <h2>Material Reporting & Logs</h2>
+            <button id="export-btn" class="btn btn-primary">📊 Download Excel Report</button>
+        </div>
+
+        <div class="grid-3 mb-2">
+            <div class="summary-box">
+                <h4 class="text-muted mb-1">Total Materials</h4>
+                <h2 id="rep-total">0</h2>
+            </div>
+            <div class="summary-box">
+                <h4 class="text-muted mb-1">Total Consumed (All Units)</h4>
+                <h2 id="rep-consumed">0</h2>
+            </div>
+            <div class="summary-box">
+                <h4 class="text-muted mb-1">Critical Low Stock</h4>
+                <h2 id="rep-low" style="color: var(--danger-color)">0</h2>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3 class="card-title">Latest Stock Snapshot</h3>
+            <div class="table-responsive">
+                <table id="report-table">
+                    <thead>
+                        <tr>
+                            <th>Date (Last Updated)</th>
+                            <th>Material Name</th>
+                            <th>Brand</th>
+                            <th>Purchase Quantity</th>
+                            <th>Consumed Quantity</th>
+                            <th>Wastage</th>
+                            <th>Remaining Quantity</th>
+                            <th>Unit</th>
+                        </tr>
+                    </thead>
+                    <tbody id="report-body">
+                        <!-- Populated by JS -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Scripts -->
+    <script src="assets/js/utils.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            loadReportData();
+        });
+
+        function loadReportData() {
+            const materials = getMaterials();
+            const tbody = document.getElementById('report-body');
+            
+            // Stats
+            document.getElementById('rep-total').textContent = materials.length;
+            
+            let totalConsumed = 0;
+            let lowStock = 0;
+
+            tbody.innerHTML = '';
+
+            materials.forEach(m => {
+                totalConsumed += (m.consumed || 0);
+                if (m.remaining < m.initialQty * 0.2) lowStock++;
+
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td data-label="Date (Last Updated)">${m.lastUpdated || 'N/A'}</td>
+                    <td data-label="Material Name">${m.name} <small>(${m.id})</small></td>
+                    <td data-label="Brand">${m.brand}</td>
+                    <td data-label="Purchase Quantity">${m.purchase || 0}</td>
+                    <td data-label="Consumed Quantity">${m.consumed || 0}</td>
+                    <td data-label="Wastage">${m.wastage || 0}</td>
+                    <td data-label="Remaining Quantity"><strong>${m.remaining || 0}</strong></td>
+                    <td data-label="Unit">${m.unit}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+            document.getElementById('rep-consumed').textContent = totalConsumed;
+            document.getElementById('rep-low').textContent = lowStock;
+        }
+
+        // Export to Excel using SheetJS
+        document.getElementById('export-btn').addEventListener('click', () => {
+            const materials = getMaterials();
+            
+            if (materials.length === 0) {
+                alert("No data to export!");
+                return;
+            }
+
+            // Map data to expected format for Excel
+            const exportData = materials.map(m => ({
+                "Date": m.lastUpdated || "N/A",
+                "Material ID": m.id,
+                "Material Name": m.name,
+                "Material Brand": m.brand,
+                "Initial Quantity": m.initialQty,
+                "Purchase Quantity": m.purchase || 0,
+                "Consumed Quantity": m.consumed || 0,
+                "Wastage Quantity": m.wastage || 0,
+                "Remaining Quantity": m.remaining || 0,
+                "Unit": m.unit
+            }));
+
+            // Create Worksheet
+            const ws = XLSX.utils.json_to_sheet(exportData);
+            
+            // Create Workbook
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, "Material Report");
+
+            // Generate file timestamp
+            const dateStr = new Date().toISOString().split('T')[0];
+            const fileName = `SmartConstruction_Report_${dateStr}.xlsx`;
+
+            // Download
+            XLSX.writeFile(wb, fileName);
+        });
+    </script>
+</body>
+</html>

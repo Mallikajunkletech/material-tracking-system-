@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Construction Material Tracking - Material Details</title>
+    <link rel="stylesheet" href="assets/css/style.css">
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        .detail-card {
+            background-color: var(--secondary-color);
+            color: var(--text-light);
+            border-radius: 8px;
+            padding: 2rem;
+            margin-bottom: 2rem;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .detail-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 8px;
+            height: 100%;
+            background-color: var(--primary-color);
+        }
+
+        .material-title {
+            font-size: 2rem;
+            font-weight: bold;
+            color: var(--primary-color);
+            margin-bottom: 0.5rem;
+        }
+
+        .material-id-badge {
+            background: rgba(255, 215, 0, 0.2);
+            color: var(--primary-color);
+            padding: 0.2rem 0.8rem;
+            border-radius: 20px;
+            font-size: 0.9rem;
+            display: inline-block;
+            margin-bottom: 1rem;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 1.5rem;
+            margin-top: 2rem;
+            border-top: 1px solid #333;
+            padding-top: 1.5rem;
+        }
+
+        .stat-item {
+            text-align: center;
+        }
+
+        .stat-label {
+            color: #aaa;
+            font-size: 0.9rem;
+            text-transform: uppercase;
+        }
+
+        .stat-value {
+            font-size: 1.8rem;
+            font-weight: bold;
+            color: white;
+            margin-top: 0.5rem;
+        }
+        
+        .stat-value.remaining {
+            color: var(--primary-color);
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>🏗️ Material Tracker</h1>
+        <nav>
+            <a href="dashboard.html">Dashboard</a>
+            <a href="add-material.html">Add Material</a>
+            <a href="reports.html">Reports</a>
+            <a href="#" id="logout-btn">Logout</a>
+        </nav>
+    </header>
+
+    <div class="container" id="main-content" style="display: none;">
+        
+        <a href="dashboard.html" class="btn btn-secondary mb-1">← Back to Dashboard</a>
+        <div id="alert-box" class="alert"></div>
+
+        <div class="detail-card">
+            <div class="material-id-badge" id="mat-id"></div>
+            <div class="material-title" id="mat-name"></div>
+            <div style="color: #ccc;" id="mat-brand"></div>
+
+            <div class="stats-grid">
+                <div class="stat-item">
+                    <div class="stat-label">Total Purchased</div>
+                    <div class="stat-value"><span id="mat-purchase"></span> <small id="unit-1" style="font-size: 0.5em;"></small></div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-label">Total Consumed</div>
+                    <div class="stat-value"><span id="mat-consumed"></span> <small id="unit-2" style="font-size: 0.5em;"></small></div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-label">Stock Remaining</div>
+                    <div class="stat-value remaining"><span id="mat-remaining"></span> <small id="unit-3" style="font-size: 0.5em;"></small></div>
+                </div>
+            </div>
+            
+            <div class="text-center mt-1 text-muted">
+                Initial Quantity: <span id="mat-initial"></span> | Total Wastage: <span id="mat-wastage"></span>
+            </div>
+        </div>
+
+        <div class="grid-2">
+            <!-- Update Form -->
+            <div class="card">
+                <h3 class="card-title">Update Material Log</h3>
+                <p class="text-muted mb-1">Record new deliveries, consumption on site, or wastage. This will automatically adjust the remaining stock.</p>
+                
+                <form id="update-form">
+                    <div class="form-group">
+                        <label for="addPurchase">New Delivery (+ Purchase Quantity)</label>
+                        <input type="number" id="addPurchase" class="form-control" placeholder="0" min="0" step="any">
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="addConsumed">Used on Site (+ Consumed Quantity)</label>
+                        <input type="number" id="addConsumed" class="form-control" placeholder="0" min="0" step="any">
+                    </div>
+
+                    <div class="form-group">
+                        <label for="addWastage">Wastage / Damaged</label>
+                        <input type="number" id="addWastage" class="form-control" placeholder="0" min="0" step="any">
+                    </div>
+
+                    <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 1rem;">Record Transaction</button>
+                </form>
+            </div>
+
+            <!-- Visualization -->
+            <div class="card">
+                <h3 class="card-title">Stock Overview</h3>
+                <div class="chart-container" style="position: relative; height: 300px;">
+                    <canvas id="detailsChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Error State -->
+    <div class="container text-center" id="error-content" style="display: none; margin-top: 5rem;">
+        <h2 style="color: var(--danger-color); margin-bottom: 1rem;">Material Not Found!</h2>
+        <p>The material ID you are looking for does not exist or has been deleted.</p>
+        <a href="dashboard.html" class="btn btn-primary mt-1">Go to Dashboard</a>
+    </div>
+
+    <!-- Scripts -->
+    <script src="assets/js/utils.js"></script>
+    <script>
+        let currentMaterialId = null;
+        let detailsChart = null;
+
+        document.addEventListener('DOMContentLoaded', () => {
+            // Get ID from URL
+            const urlParams = new URLSearchParams(window.location.search);
+            currentMaterialId = urlParams.get('id');
+
+            if (currentMaterialId) {
+                loadMaterialDetails(currentMaterialId);
+            } else {
+                showError();
+            }
+        });
+
+        function loadMaterialDetails(id) {
+            const material = getMaterialById(id);
+            
+            if (!material) {
+                showError();
+                return;
+            }
+
+            document.getElementById('main-content').style.display = 'block';
+
+            // Populate text fields
+            document.getElementById('mat-id').textContent = material.id;
+            document.getElementById('mat-name').textContent = material.name;
+            document.getElementById('mat-brand').textContent = `Brand/Grade: ${material.brand}`;
+            
+            document.getElementById('mat-purchase').textContent = material.purchase;
+            document.getElementById('mat-consumed').textContent = material.consumed;
+            document.getElementById('mat-remaining').textContent = material.remaining;
+            document.getElementById('mat-initial').textContent = material.initialQty;
+            document.getElementById('mat-wastage').textContent = material.wastage || 0;
+
+            document.getElementById('unit-1').textContent = material.unit;
+            document.getElementById('unit-2').textContent = material.unit;
+            document.getElementById('unit-3').textContent = material.unit;
+
+            // Render Chart
+            renderChart(material);
+        }
+
+        function showError() {
+            document.getElementById('main-content').style.display = 'none';
+            document.getElementById('error-content').style.display = 'block';
+        }
+
+        // Form Submit Handler
+        document.getElementById('update-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+
+            const p = document.getElementById('addPurchase').value;
+            const c = document.getElementById('addConsumed').value;
+            const w = document.getElementById('addWastage').value;
+
+            // Update in localstorage (adds to total)
+            const success = updateMaterialTransaction(currentMaterialId, p, c, w);
+            
+            if (success) {
+                showAlert('success', 'Material stock updated successfully!');
+                
+                // Clear form
+                this.reset();
+                
+                // Reload UI
+                loadMaterialDetails(currentMaterialId);
+            } else {
+                showAlert('danger', 'Error updating material.');
+            }
+        });
+
+        function renderChart(material) {
+            const ctx = document.getElementById('detailsChart').getContext('2d');
+            
+            if (detailsChart) detailsChart.destroy();
+
+            detailsChart = new Chart(ctx, {
+                type: 'pie',
+                data: {
+                    labels: ['Remaining Stock', 'Consumed', 'Wastage'],
+                    datasets: [{
+                        data: [
+                            material.remaining, 
+                            material.consumed, 
+                            (material.wastage || 0)
+                        ],
+                        backgroundColor: [
+                            '#FFD700', // Yellow - Remaining
+                            '#111111', // Black - Consumed
+                            '#dc3545'  // Red - Wastage
+                        ],
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { position: 'bottom' }
+                    }
+                }
+            });
+        }
+    </script>
+</body>
+</html>

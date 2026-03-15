@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Construction Material Tracking System - Dashboard</title>
+    <link rel="stylesheet" href="assets/css/style.css">
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- HTML5 QR Code Scanner -->
+    <script src="https://unpkg.com/html5-qrcode"></script>
+    <style>
+        .dashboard-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 2rem;
+        }
+        
+        .action-buttons {
+            display: flex;
+            gap: 1rem;
+        }
+
+        #qr-reader {
+            margin-bottom: 1rem;
+        }
+        
+        #qr-reader-results {
+            margin-top: 1rem;
+            font-weight: bold;
+            color: var(--success-color);
+        }
+        
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 1000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            overflow: auto;
+            background-color: rgba(0,0,0,0.5);
+        }
+        
+        .modal-content {
+            background-color: #fefefe;
+            margin: 10% auto;
+            padding: 20px;
+            border: 1px solid #888;
+            width: 90%;
+            max-width: 600px;
+            border-radius: 8px;
+        }
+        
+        .close {
+            color: #aaa;
+            float: right;
+            font-size: 28px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+        
+        .close:hover,
+        .close:focus {
+            color: black;
+            text-decoration: none;
+            cursor: pointer;
+        }
+
+        .chart-container {
+            position: relative;
+            height: 300px;
+            width: 100%;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>🏗️ Material Tracker</h1>
+        <nav>
+            <a href="dashboard.html">Dashboard</a>
+            <a href="add-material.html">Add Material</a>
+            <a href="reports.html">Reports</a>
+            <a href="#" id="logout-btn">Logout</a>
+        </nav>
+    </header>
+
+    <div class="container">
+        <div id="alert-box" class="alert"></div>
+
+        <div class="dashboard-header">
+            <h2>System Dashboard</h2>
+            <div class="action-buttons">
+                <button id="scan-btn" class="btn btn-secondary">📷 Scan QR Code</button>
+                <a href="add-material.html" class="btn btn-primary">+ Add New Material</a>
+            </div>
+        </div>
+
+        <!-- Stats Cards -->
+        <div class="grid-4 mb-2">
+            <div class="stat-card">
+                <div class="stat-title">Total Materials Tracked</div>
+                <div class="stat-value" id="stat-total-items">0</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-title">Total Low Stock Alerts</div>
+                <div class="stat-value" id="stat-low-stock" style="color: var(--danger-color)">0</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-title">Total Quantity Remaining</div>
+                <div class="stat-value" id="stat-total-qty">0</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-title">System Status</div>
+                <div class="stat-value" style="color: var(--success-color)">Online</div>
+            </div>
+        </div>
+
+        <!-- Charts Row -->
+        <div class="grid-2 mb-2">
+            <div class="card">
+                <h3 class="card-title">Material Stock Distribution</h3>
+                <div class="chart-container">
+                    <canvas id="stockChart"></canvas>
+                </div>
+            </div>
+            <div class="card">
+                <h3 class="card-title">Consumption Trend</h3>
+                <div class="chart-container">
+                    <canvas id="consumptionChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- Smart Schedule Table -->
+        <div class="card">
+            <div class="card-header">
+                <h3 class="card-title">Material Tracking Schedule</h3>
+                <small class="text-muted">Enter values in Purchase/Consumed columns to update.</small>
+            </div>
+            <div class="table-responsive">
+                <table id="schedule-table">
+                    <thead>
+                        <tr>
+                            <th>Date (Last Updated)</th>
+                            <th>Material Name</th>
+                            <th>Brand</th>
+                            <th>Purchase Qty</th>
+                            <th>Consumed Qty</th>
+                            <th>Remaining Qty</th>
+                            <th>Unit</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="schedule-body">
+                        <!-- Populated via JS -->
+                    </tbody>
+                </table>
+            </div>
+            <div id="no-data-msg" class="text-center mt-1" style="display: none; padding: 2rem; background: #f9f9f9; border-radius: 4px;">
+                <p>No materials found. <a href="add-material.html">Add your first material</a> to get started.</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- QR Scanner Modal -->
+    <div id="qrModal" class="modal">
+        <div class="modal-content">
+            <span class="close">&times;</span>
+            <h2 class="mb-1">Scan Material QR</h2>
+            <div id="qr-reader"></div>
+            <div id="qr-reader-results" class="text-center"></div>
+        </div>
+    </div>
+
+    <!-- Scripts -->
+    <script src="assets/js/utils.js"></script>
+    <script>
+        let html5QrcodeScanner = null;
+        let stockChart = null;
+        let consumptionChart = null;
+
+        document.addEventListener('DOMContentLoaded', () => {
+            loadDashboardData();
+            setupQRScanner();
+        });
+
+        function loadDashboardData() {
+            const materials = getMaterials();
+            
+            // Populate Stats
+            document.getElementById('stat-total-items').textContent = materials.length;
+            
+            let totalQty = 0;
+            let lowStockCount = 0;
+            
+            materials.forEach(m => {
+                totalQty += (m.remaining || 0);
+                // Arbitrary low stock threshold
+                if ((m.remaining || 0) < (m.initialQty * 0.2)) {
+                    lowStockCount++;
+                }
+            });
+            
+            document.getElementById('stat-total-qty').textContent = totalQty.toLocaleString();
+            document.getElementById('stat-low-stock').textContent = lowStockCount;
+
+            // Populate Table
+            const tbody = document.getElementById('schedule-body');
+            const noDataMsg = document.getElementById('no-data-msg');
+            
+            tbody.innerHTML = '';
+            
+            if (materials.length === 0) {
+                document.getElementById('schedule-table').style.display = 'none';
+                noDataMsg.style.display = 'block';
+            } else {
+                document.getElementById('schedule-table').style.display = 'table';
+                noDataMsg.style.display = 'none';
+                
+                materials.forEach(m => {
+                    const tr = document.createElement('tr');
+                    
+                    // Highlight low stock
+                    const remainingClass = (m.remaining < m.initialQty * 0.2) ? 'style="color: var(--danger-color); font-weight: bold;"' : '';
+                    
+                    tr.innerHTML = `
+                        <td data-label="Date (Last Updated)">${m.lastUpdated || 'N/A'}</td>
+                        <td data-label="Material Name"><strong>${m.name}</strong><br><small class="text-muted">ID: ${m.id}</small></td>
+                        <td data-label="Brand">${m.brand}</td>
+                        <td data-label="Purchase Qty">
+                            <input type="number" class="inline-edit purchase-input" data-id="${m.id}" value="${m.purchase || 0}" min="0" step="any">
+                        </td>
+                        <td data-label="Consumed Qty">
+                            <input type="number" class="inline-edit consume-input" data-id="${m.id}" value="${m.consumed || 0}" min="0" step="any">
+                        </td>
+                        <td data-label="Remaining Qty" class="remaining-cell" ${remainingClass}>${m.remaining || 0}</td>
+                        <td data-label="Unit">${m.unit}</td>
+                        <td data-label="Actions">
+                            <a href="material.html?id=${m.id}" class="btn btn-secondary" style="padding: 0.3rem 0.6rem; font-size: 0.8rem;">Details</a>
+                        </td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+
+                // Attach event listeners for inline editing
+                attachInlineEditListeners();
+            }
+
+            // Initialize Charts
+            initCharts(materials);
+        }
+
+        function attachInlineEditListeners() {
+            const inputs = document.querySelectorAll('.inline-edit');
+            inputs.forEach(input => {
+                input.addEventListener('change', function() {
+                    const id = this.getAttribute('data-id');
+                    const row = this.closest('tr');
+                    const purchaseInput = row.querySelector('.purchase-input');
+                    const consumeInput = row.querySelector('.consume-input');
+                    
+                    const purchase = parseFloat(purchaseInput.value) || 0;
+                    const consumed = parseFloat(consumeInput.value) || 0;
+                    
+                    const updatedMaterial = updateMaterialDirectly(id, purchase, consumed);
+                    
+                    if (updatedMaterial) {
+                        // Update UI
+                        row.querySelector('.remaining-cell').textContent = updatedMaterial.remaining;
+                        row.cells[0].textContent = updatedMaterial.lastUpdated;
+                        
+                        // Highlight cell temporarily
+                        const remCell = row.querySelector('.remaining-cell');
+                        remCell.style.backgroundColor = '#d4edda';
+                        setTimeout(() => remCell.style.backgroundColor = '', 1000);
+                        
+                        // Update charts silently
+                        const materials = getMaterials();
+                        updateChartsData(materials);
+                    }
+                });
+            });
+        }
+
+        function initCharts(materials) {
+            // Setup labels and data arrays
+            const labels = [];
+            const remainingData = [];
+            const consumedData = [];
+            
+            materials.forEach(m => {
+                labels.push(m.name);
+                remainingData.push(m.remaining || 0);
+                consumedData.push(m.consumed || 0);
+            });
+
+            // Stock Chart (Pie)
+            const ctx1 = document.getElementById('stockChart').getContext('2d');
+            
+            if (stockChart) stockChart.destroy();
+            
+            stockChart = new Chart(ctx1, {
+                type: 'doughnut',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Remaining Stock',
+                        data: remainingData,
+                        backgroundColor: [
+                            '#FFD700', '#111111', '#007BFF', '#28A745', '#DC3545', '#17A2B8'
+                        ],
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { position: 'right' }
+                    }
+                }
+            });
+
+            // Consumption Chart (Bar)
+            const ctx2 = document.getElementById('consumptionChart').getContext('2d');
+            
+            if (consumptionChart) consumptionChart.destroy();
+            
+            consumptionChart = new Chart(ctx2, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Consumed Quantity',
+                        data: consumedData,
+                        backgroundColor: '#111111',
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: { beginAtZero: true }
+                    }
+                }
+            });
+        }
+
+        function updateChartsData(materials) {
+            const labels = [];
+            const remainingData = [];
+            const consumedData = [];
+            
+            materials.forEach(m => {
+                labels.push(m.name);
+                remainingData.push(m.remaining || 0);
+                consumedData.push(m.consumed || 0);
+            });
+
+            if (stockChart && consumptionChart) {
+                stockChart.data.labels = labels;
+                stockChart.data.datasets[0].data = remainingData;
+                stockChart.update();
+
+                consumptionChart.data.labels = labels;
+                consumptionChart.data.datasets[0].data = consumedData;
+                consumptionChart.update();
+            }
+        }
+
+        // --- QR Scanner Implementation ---
+        function setupQRScanner() {
+            const modal = document.getElementById("qrModal");
+            const btn = document.getElementById("scan-btn");
+            const span = document.getElementsByClassName("close")[0];
+
+            btn.onclick = function() {
+                modal.style.display = "block";
+                startQRScanner();
+            }
+
+            span.onclick = function() {
+                modal.style.display = "none";
+                stopQRScanner();
+            }
+
+            window.onclick = function(event) {
+                if (event.target == modal) {
+                    modal.style.display = "none";
+                    stopQRScanner();
+                }
+            }
+        }
+
+        function startQRScanner() {
+            if (html5QrcodeScanner) return; // already running
+
+            html5QrcodeScanner = new Html5QrcodeScanner(
+                "qr-reader", 
+                { 
+                    fps: 10, 
+                    qrbox: { width: 250, height: 250 },
+                    videoConstraints: {
+                        facingMode: "environment"
+                    }
+                },
+                false // verbose
+            );
+            
+            html5QrcodeScanner.render(onScanSuccess, onScanFailure);
+        }
+
+        function stopQRScanner() {
+            if (html5QrcodeScanner) {
+                html5QrcodeScanner.clear().catch(error => {
+                    console.error("Failed to clear html5QrcodeScanner. ", error);
+                });
+                html5QrcodeScanner = null;
+            }
+            document.getElementById('qr-reader-results').innerHTML = '';
+        }
+
+        function onScanSuccess(decodedText, decodedResult) {
+            // Stop scanning
+            stopQRScanner();
+            document.getElementById('qr-reader-results').innerHTML = `Material Found: ${decodedText}. <br>Redirecting...`;
+            
+            setTimeout(() => {
+                // If the QR contains the full URL or just the parameters
+                if(decodedText.includes('material.html')) {
+                    // It's a URL
+                    window.location.href = decodedText;
+                } else {
+                    // Fallback assuming it's an ID
+                    window.location.href = `material.html?id=${decodedText}`;
+                }
+            }, 1000);
+        }
+
+        function onScanFailure(error) {
+            // ignore constant failures
+        }
+    </script>
+</body>
+</html>

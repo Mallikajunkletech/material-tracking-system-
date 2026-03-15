@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Construction Material Tracking - Add Material</title>
+    <link rel="stylesheet" href="assets/css/style.css">
+    <!-- QRCode.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <style>
+        .qr-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 2rem;
+            background: #fff;
+            border: 2px dashed var(--border-color);
+            border-radius: 8px;
+            height: 100%;
+        }
+        
+        #qrcode {
+            margin-top: 1rem;
+            margin-bottom: 1rem;
+        }
+
+        .print-btn {
+            display: none;
+            margin-top: 1rem;
+        }
+
+        /* Print styles */
+        @media print {
+            body * {
+                visibility: hidden;
+            }
+            #qrcode, #qrcode * {
+                visibility: visible;
+            }
+            #qrcode {
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 100vw;
+                height: 100vh;
+                display: flex;
+                justify-content: center;
+                align-items: center;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>🏗️ Material Tracker</h1>
+        <nav>
+            <a href="dashboard.html">Dashboard</a>
+            <a href="add-material.html">Add Material</a>
+            <a href="reports.html">Reports</a>
+            <a href="#" id="logout-btn">Logout</a>
+        </nav>
+    </header>
+
+    <div class="container">
+        <h2 class="mb-2">Add New Material</h2>
+
+        <div id="alert-box" class="alert"></div>
+
+        <div class="grid-2">
+            <!-- Form Card -->
+            <div class="card">
+                <h3 class="card-title">Material Details</h3>
+                <form id="add-material-form">
+                    <div class="form-group">
+                        <label for="materialId">Material ID (Auto-generated)</label>
+                        <input type="text" id="materialId" class="form-control" readonly>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="materialName">Material Name</label>
+                        <input type="text" id="materialName" class="form-control" placeholder="e.g., Cement, Steel, Sand" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="materialBrand">Material Brand / Grade</label>
+                        <input type="text" id="materialBrand" class="form-control" placeholder="e.g., Ambuja, TMT 500W" required>
+                    </div>
+
+                    <div class="grid-2">
+                        <div class="form-group">
+                            <label for="initialQty">Initial Quantity</label>
+                            <input type="number" id="initialQty" class="form-control" placeholder="0" min="0" step="any" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="unit">Unit</label>
+                            <select id="unit" class="form-control" required>
+                                <option value="">Select Unit...</option>
+                                <option value="Bags">Bags</option>
+                                <option value="CFT">CFT (Cubic Feet)</option>
+                                <option value="KG">KG</option>
+                                <option value="Tons">Tons</option>
+                                <option value="Numbers">Numbers (Bricks/Tiles)</option>
+                                <option value="Liters">Liters</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 1rem;">Save Material & Generate QR</button>
+                </form>
+            </div>
+
+            <!-- QR Code Generation Card -->
+            <div class="card">
+                <h3 class="card-title">Generated QR Code</h3>
+                <div class="qr-container">
+                    <div id="qr-placeholder" class="text-muted">
+                        QR code will appear here after saving material.
+                    </div>
+                    <div id="qrcode"></div>
+                    <button class="btn btn-secondary print-btn" id="print-qr-btn">Print QR Code</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Scripts -->
+    <script src="assets/js/utils.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // Auto generate ID on load
+            document.getElementById('materialId').value = generateMaterialId();
+        });
+
+        document.getElementById('add-material-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+
+            const id = document.getElementById('materialId').value;
+            const name = document.getElementById('materialName').value;
+            const brand = document.getElementById('materialBrand').value;
+            const initialQty = parseFloat(document.getElementById('initialQty').value);
+            const unit = document.getElementById('unit').value;
+
+            // Create material object
+            const newMaterial = {
+                id: id,
+                name: name,
+                brand: brand,
+                initialQty: initialQty,
+                unit: unit,
+                purchase: 0,
+                consumed: 0,
+                wastage: 0,
+                remaining: initialQty,
+                lastUpdated: new Date().toISOString().split('T')[0],
+                history: []
+            };
+
+            // Save to LocalStorage
+            const materials = getMaterials();
+            materials.push(newMaterial);
+            saveMaterials(materials);
+
+            showAlert('success', 'Material added successfully!');
+
+            // Generate QR Code
+            generateQRCode(id);
+
+            // Disable form inputs
+            const inputs = this.querySelectorAll('input, select, button');
+            inputs.forEach(input => input.disabled = true);
+        });
+
+        function generateQRCode(materialId) {
+            const qrContainer = document.getElementById('qrcode');
+            const placeholder = document.getElementById('qr-placeholder');
+            const printBtn = document.getElementById('print-qr-btn');
+            
+            // Clear previous if any
+            qrContainer.innerHTML = '';
+            placeholder.style.display = 'none';
+
+            // Create Full URL for the material page
+            // Get current base URL without the path
+            const baseUrl = window.location.origin + window.location.pathname.replace('add-material.html', '');
+            const targetUrl = `${baseUrl}material.html?id=${materialId}`;
+
+            // Generate QR
+            new QRCode(qrContainer, {
+                text: targetUrl,
+                width: 200,
+                height: 200,
+                colorDark : "#111111",
+                colorLight : "#ffffff",
+                correctLevel : QRCode.CorrectLevel.H
+            });
+
+            printBtn.style.display = 'block';
+            printBtn.onclick = function() {
+                window.print();
+            };
+        }
+    </script>
+</body>
+</html>

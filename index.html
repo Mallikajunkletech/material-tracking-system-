@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Construction Material Tracking System - Login</title>
+    <link rel="stylesheet" href="assets/css/style.css">
+    <style>
+        .login-container {
+            max-width: 400px;
+            margin: 5rem auto;
+            text-align: center;
+        }
+        .login-logo {
+            font-size: 3rem;
+            color: var(--primary-color);
+            margin-bottom: 1rem;
+            background: var(--secondary-color);
+            border-radius: 50%;
+            height: 100px;
+            width: 100px;
+            display: inline-flex;
+            justify-content: center;
+            align-items: center;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+        }
+        .login-card {
+            padding: 2.5rem;
+            text-align: left;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container login-container">
+        <div class="login-logo">🏗️</div>
+        <h2 style="color: var(--secondary-color); margin-bottom: 2rem;">Material Tracking System</h2>
+        
+        <div class="card login-card">
+            <h3 class="card-title text-center" style="margin-bottom: 1.5rem;">Admin Login</h3>
+            
+            <div id="alert-box" class="alert" style="display: none;"></div>
+            
+            <form id="login-form">
+                <div class="form-group">
+                    <label for="password">Admin Password</label>
+                    <input type="password" id="password" class="form-control" placeholder="Enter password..." required>
+                    <small style="color: #666; display: block; margin-top: 0.5rem;">Hint: Use admin@123</small>
+                </div>
+                
+                <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 1rem;">Login Securely</button>
+            </form>
+        </div>
+        <p style="color: #888; font-size: 0.9rem;">Capstone Project &copy; 2026</p>
+    </div>
+
+    <!-- Scripts -->
+    <script src="assets/js/utils.js"></script>
+    <script>
+        document.getElementById('login-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const password = document.getElementById('password').value;
+            
+            if (password === 'admin@123') {
+                // Set session storage
+                sessionStorage.setItem('admin_logged_in', 'true');
+                
+                showAlert('success', 'Login successful! Redirecting...');
+                
+                setTimeout(() => {
+                    window.location.href = 'dashboard.html';
+                }, 1000);
+            } else {
+                showAlert('danger', 'Invalid password. Please try again.');
+            }
+        });
+    </script>
+</body>
+</html>
